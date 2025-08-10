@@ -1,0 +1,225 @@
+<!--
+README / Пояснение (всё подробно)
+
+ФАЙЛЫ:
+- index.html  — этот файл (главная страница).
+- works/       — папка, куда ты будешь класть свои MP4 и миниатюры (jpg/png).
+- works.json   — файл-метаданные (пример внизу). Он содержит список работ и их описания.
+
+ПРИНЦИП РАБОТЫ:
+- index.html пытается загрузить файл works.json из той же папки, где лежит сайт.
+- Если works.json есть — галерея строится по нему (самый удобный вариант для быстрого редактирования описаний).
+- Если works.json нет — используется встроенный пример (default), и ты можешь просто загрузить videos в папку works и создать works.json позже.
+
+ПРИМЕР works.json (сохрани как файл works.json в корне репозитория):
+[
+  {
+    "file": "works/kurokot.mp4",
+    "title": "Курокот",
+    "description": "Короткая петля с персонажем. Формат mp4, H.264.",
+    "thumb": "works/kurokot.jpg"
+  },
+  {
+    "file": "works/yuji123.mp4",
+    "title": "Yuji Loop",
+    "description": "Короткая демонстрация движения головы.",
+    "thumb": "works/yuji123.jpg"
+  }
+]
+
+КАК ОБНОВЛЯТЬ ЧЕРЕЗ GITHUB (Шаг за шагом):
+1) Заходишь в репозиторий на github.com (предполагаем, что index.html уже загружен в корень репозитория).
+2) Создать папку works и загрузить файлы:
+   - Нажми **Add file → Upload files**.
+   - Перетащи/выбери все свои MP4 и миниатюры. В поле "Commit changes" напиши коммит (например, "Add works files") и нажми Commit.
+   - GitHub автоматически создаст папку works (если её ещё нет).
+3) Создать или отредактировать works.json:
+   - Кликни **Add file → Create new file**.
+   - В поле "Name" напиши: **works.json** (если файл в корне). Вставь JSON (пример выше) и нажми Commit.
+   - Чтобы отредактировать позже — открой файл works.json → нажми карандаш (Edit) → измени текст → Commit.
+4) Замена видео:
+   - Чтобы ЗАМЕНИТЬ файл с тем же именем — просто на Upload files загрузить файл с ТЕМ ЖЕ именем; GitHub предложит "This will replace the existing file". Подтвердить и Commit.
+   - Или предварительно удалить старый файл (Delete) и загрузить новый.
+5) Проверка:
+   - После коммита на GitHub Pages сайт обновится через ~30-60 секунд. Открой страницу и обнови браузер.
+
+РЕКОМЕНДАЦИИ по файлам:
+- Формат видео: MP4 (H.264) — наилучшая совместимость.
+- Максимальный размер: чем меньше — тем лучше. Рекомендуется < 30 MB для видео в портфолио; если длинные ролики — добавляй превью и ставь ссылку на полноразмерное видео (YouTube/Vimeo).
+- Названия файлов: избегай пробелов и специальных символов; лучше латиница и дефисы/подчеркивания, например: kurokot.mp4, yuji123.mp4.
+- Миниатюры (thumb): jpg/png примерно 1280×720 или 800×450.
+
+Локальное тестирование (быстро):
+- Помести index.html, works.json и папку works с файлами в одну папку.
+- Открой терминал в этой папке и запусти: `python -m http.server 8000` (если есть Python).
+- Перейди по адресу: http://localhost:8000
+
+-- Конец README -->
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Портфолио Бектемира — Обновляемая галерея</title>
+  <style>
+    :root{
+      --bg:#0f0f12; --card:#141416; --muted:#bfbfbf; --accent:#ff6f61;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter, 'Segoe UI', Roboto, sans-serif;background:linear-gradient(180deg,var(--bg),#0b0b0d);color:#fff}
+    header{padding:56px 20px;text-align:center}
+    h1{margin:0;font-size:2.2rem;letter-spacing:0.4px}
+    p.lead{color:var(--muted);margin-top:8px}
+    main{max-width:1200px;margin:30px auto;padding:0 20px}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px}
+    .card{background:var(--card);border-radius:12px;padding:12px;overflow:hidden;position:relative;box-shadow:0 6px 18px rgba(0,0,0,0.5)}
+    .thumb{width:100%;height:170px;border-radius:8px;object-fit:cover;background:#000}
+    .meta{padding:10px 6px}
+    .title{font-weight:600;margin:0 0 6px 0}
+    .desc{color:var(--muted);font-size:0.95rem;margin:0}
+    .play-overlay{position:absolute;left:12px;top:12px;background:rgba(0,0,0,0.5);padding:6px;border-radius:8px}
+    .small{font-size:0.85rem;color:var(--muted)}
+    footer{padding:30px 20px;text-align:center;color:var(--muted)}
+
+    /* Modal */
+    .modal{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(2,6,9,0.7);opacity:0;pointer-events:none;transition:opacity .2s}
+    .modal.open{opacity:1;pointer-events:auto}
+    .modal-card{width:92%;max-width:1100px;background:#000;border-radius:12px;overflow:hidden}
+    .modal-header{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;background:#070708}
+    .modal-title{color:#fff;font-weight:600}
+    .modal-body{padding:0}
+    .modal video{width:100%;height:auto;display:block}
+    .close-btn{background:transparent;border:0;color:#fff;font-size:1.1rem;cursor:pointer}
+
+    @media (min-width:900px){ .thumb{height:220px} }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Бектемир DU — Портфолио</h1>
+    <p class="lead">Здесь показываются твои работы. Чтобы изменить подписи — редактируй файл <code>works.json</code> в репозитории.<p>
+  </header>
+
+  <main>
+    <section>
+      <h2 style="margin:0 0 12px 0">Галерея работ</h2>
+      <p class="small" style="margin-top:0;margin-bottom:12px">Кликни на любой слот, чтобы открыть видео в большем окне с управлением.</p>
+      <div id="gallery" class="grid">
+        <!-- JS will inject items here -->
+      </div>
+    </section>
+
+    <section style="margin-top:28px">
+      <h2 style="margin:0 0 12px 0">Как это работает (коротко)</h2>
+      <p class="small">Файл <code>works.json</code> содержит массив объектов: <code>{file,title,description,thumb}</code>. Сохрани этот файл в корне репозитория и загрузи видео/миниатюры в папку <code>works/</code>. GitHub Pages будет показывать обновления после коммита.</p>
+    </section>
+  </main>
+
+  <footer>
+    © 2025 Бектемир DU — автоматически обновляемое портфолио
+  </footer>
+
+  <!-- Modal -->
+  <div id="modal" class="modal" role="dialog" aria-hidden="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <div id="modalTitle" class="modal-title">Название</div>
+          <div id="modalDesc" class="small" style="opacity:0.8"></div>
+        </div>
+        <button id="closeBtn" class="close-btn">✕</button>
+      </div>
+      <div class="modal-body">
+        <video id="modalVideo" controls playsinline></video>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Встроенный пример (на случай, если нет works.json)
+    const defaultWorks = [
+      {"file":"works/kurokot.mp4","title":"Курокот","description":"Короткая петля с персонажем.","thumb":"works/kurokot.jpg"},
+      {"file":"works/yuji123.mp4","title":"Yuji Demo","description":"Демо-циклы движения.","thumb":"works/yuji123.jpg"},
+      {"file":"works/10fin.mp4","title":"10fin","description":"Короткая сцена.","thumb":"works/10fin.jpg"}
+    ];
+
+    async function loadWorksJson(){
+      try{
+        const resp = await fetch('works.json', {cache:'no-store'});
+        if(!resp.ok) throw new Error('no works.json');
+        const data = await resp.json();
+        return data;
+      }catch(e){
+        console.warn('Не удалось загрузить works.json — будет использован встроенный пример. ', e);
+        return defaultWorks;
+      }
+    }
+
+    function createCard(item){
+      const card = document.createElement('div'); card.className='card';
+      const thumb = document.createElement('div');
+
+      // Если есть миниатюра — показываем как изображение, иначе поверх видео
+      if(item.thumb){
+        const img = document.createElement('img'); img.className='thumb'; img.alt=item.title || '';
+        img.src = item.thumb;
+        card.appendChild(img);
+      } else {
+        const vid = document.createElement('video'); vid.className='thumb'; vid.src=item.file; vid.muted=true; vid.autoplay=true; vid.loop=true; vid.playsInline=true; vid.setAttribute('aria-hidden','true');
+        card.appendChild(vid);
+      }
+
+      const meta = document.createElement('div'); meta.className='meta';
+      const h = document.createElement('h3'); h.className='title'; h.textContent = item.title || 'Без названия';
+      const d = document.createElement('p'); d.className='desc'; d.textContent = item.description || '';
+      meta.appendChild(h); meta.appendChild(d);
+
+      // click -> open modal
+      card.addEventListener('click', ()=>openModal(item));
+      card.appendChild(meta);
+      return card;
+    }
+
+    function renderGallery(arr){
+      const g = document.getElementById('gallery'); g.innerHTML='';
+      arr.forEach(item=>{
+        g.appendChild(createCard(item));
+      });
+    }
+
+    // Modal logic
+    const modal = document.getElementById('modal');
+    const modalVideo = document.getElementById('modalVideo');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalDesc = document.getElementById('modalDesc');
+    const closeBtn = document.getElementById('closeBtn');
+
+    function openModal(item){
+      modalTitle.textContent = item.title || '';
+      modalDesc.textContent = item.description || '';
+      modalVideo.src = item.file;
+      modal.classList.add('open');
+      modal.setAttribute('aria-hidden','false');
+      // allow controls and autoplay
+      modalVideo.currentTime = 0;
+      modalVideo.play().catch(()=>{});
+    }
+    function closeModal(){
+      modal.classList.remove('open');
+      modal.setAttribute('aria-hidden','true');
+      modalVideo.pause();
+      modalVideo.src = '';
+    }
+    closeBtn.addEventListener('click', closeModal);
+    modal.addEventListener('click', (e)=>{ if(e.target===modal) closeModal(); });
+    window.addEventListener('keydown', (e)=>{ if(e.key==='Escape') closeModal(); });
+
+    // Инициализация
+    (async ()=>{
+      const data = await loadWorksJson();
+      renderGallery(data);
+    })();
+  </script>
+</body>
+</html>
